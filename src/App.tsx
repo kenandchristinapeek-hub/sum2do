@@ -3,6 +3,8 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { AuthProvider } from "@/hooks/useAuth";
+import ProtectedRoute from "@/components/ProtectedRoute";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import ProfileSetup from "./pages/ProfileSetup";
@@ -12,6 +14,7 @@ import Chat from "./pages/Chat";
 import ChatsList from "./pages/ChatsList";
 import Profile from "./pages/Profile";
 import Admin from "./pages/Admin";
+import ReportUser from "./pages/ReportUser";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -22,18 +25,42 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/profile-setup" element={<ProfileSetup />} />
-          <Route path="/create" element={<CreateMeetup />} />
-          <Route path="/meetup/:id" element={<MeetupDetails />} />
-          <Route path="/chat/:meetupId" element={<Chat />} />
-          <Route path="/chats" element={<ChatsList />} />
-          <Route path="/profile" element={<Profile />} />
-          <Route path="/admin" element={<Admin />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <AuthProvider>
+          <Routes>
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/profile-setup" element={
+              <ProtectedRoute><ProfileSetup /></ProtectedRoute>
+            } />
+            <Route path="/" element={
+              <ProtectedRoute><Home /></ProtectedRoute>
+            } />
+            <Route path="/create" element={
+              <ProtectedRoute><CreateMeetup /></ProtectedRoute>
+            } />
+            <Route path="/meetup/:id" element={
+              <ProtectedRoute><MeetupDetails /></ProtectedRoute>
+            } />
+            <Route path="/chat/:meetupId" element={
+              <ProtectedRoute><Chat /></ProtectedRoute>
+            } />
+            <Route path="/chats" element={
+              <ProtectedRoute><ChatsList /></ProtectedRoute>
+            } />
+            <Route path="/profile" element={
+              <ProtectedRoute><Profile /></ProtectedRoute>
+            } />
+            <Route path="/profile/:userId" element={
+              <ProtectedRoute><Profile /></ProtectedRoute>
+            } />
+            <Route path="/report/:userId" element={
+              <ProtectedRoute><ReportUser /></ProtectedRoute>
+            } />
+            <Route path="/admin" element={
+              <ProtectedRoute><Admin /></ProtectedRoute>
+            } />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </AuthProvider>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
