@@ -172,9 +172,11 @@ export type Database = {
       }
       profiles: {
         Row: {
+          ban_reason: string | null
           bio: string | null
           created_at: string
           id: string
+          is_banned: boolean
           location_lat: number | null
           location_lng: number | null
           profile_image: string | null
@@ -185,9 +187,11 @@ export type Database = {
           verified_status: Database["public"]["Enums"]["verified_status"] | null
         }
         Insert: {
+          ban_reason?: string | null
           bio?: string | null
           created_at?: string
           id?: string
+          is_banned?: boolean
           location_lat?: number | null
           location_lng?: number | null
           profile_image?: string | null
@@ -200,9 +204,11 @@ export type Database = {
             | null
         }
         Update: {
+          ban_reason?: string | null
           bio?: string | null
           created_at?: string
           id?: string
+          is_banned?: boolean
           location_lat?: number | null
           location_lng?: number | null
           profile_image?: string | null
@@ -334,6 +340,24 @@ export type Database = {
           proj4text?: string | null
           srid?: number
           srtext?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
         }
         Relationships: []
       }
@@ -641,7 +665,15 @@ export type Database = {
         Returns: boolean
       }
       geomfromewkt: { Args: { "": string }; Returns: unknown }
+      get_my_role: { Args: never; Returns: string }
       gettransactionid: { Args: never; Returns: unknown }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       longtransactionsenabled: { Args: never; Returns: boolean }
       populate_geometry_columns:
         | { Args: { tbl_oid: unknown; use_typmod?: boolean }; Returns: number }
@@ -1277,6 +1309,7 @@ export type Database = {
       }
     }
     Enums: {
+      app_role: "admin" | "moderator" | "user"
       report_status: "open" | "reviewed" | "resolved" | "dismissed"
       verified_status: "pending" | "verified" | "rejected"
     }
@@ -1414,6 +1447,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      app_role: ["admin", "moderator", "user"],
       report_status: ["open", "reviewed", "resolved", "dismissed"],
       verified_status: ["pending", "verified", "rejected"],
     },
