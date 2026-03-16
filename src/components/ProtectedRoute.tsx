@@ -14,6 +14,10 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
     if (!loading && user && profile && profile.username.startsWith("user_") && !profile.bio) {
       navigate("/profile-setup", { replace: true });
     }
+    // If user is banned, sign them out
+    if (!loading && profile && (profile as any).is_banned) {
+      navigate("/auth", { replace: true });
+    }
   }, [user, loading, profile, navigate]);
 
   if (loading) {
@@ -25,6 +29,7 @@ export default function ProtectedRoute({ children }: { children: React.ReactNode
   }
 
   if (!user) return null;
+  if ((profile as any)?.is_banned) return null;
 
   return <>{children}</>;
 }
