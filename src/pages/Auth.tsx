@@ -4,18 +4,62 @@ import { Input } from "@/components/ui/input";
 import { motion, AnimatePresence } from "framer-motion";
 import { Mail, Lock, Eye, EyeOff, Zap } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable/index";
+import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
+import { useEffect } from "react";
 
 export default function AuthPage() {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
+  const { user } = useAuth();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (user) navigate("/", { replace: true });
+  }, [user, navigate]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    // TODO: Supabase auth
-    navigate("/profile-setup");
+    if (!email || !password) return toast.error("Email and password required");
+    setLoading(true);
+    try {
+      if (mode === "signup") {
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        });
+        if (error) throw error;
+        toast.success("Check your email to confirm your account!");
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        navigate("/");
+      }
+    } catch (err: any) {
+      toast.error(err.message || "Authentication failed");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleOAuth = async (provider: "google" | "apple") => {
+    setLoading(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth(provider, {
+        redirect_uri: window.location.origin,
+      });
+      if (result.error) throw result.error;
+    } catch (err: any) {
+      toast.error(err.message || `${provider} login failed`);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -33,12 +77,8 @@ export default function AuthPage() {
               <Zap size={22} className="text-primary-foreground" />
             </div>
           </div>
-          <h1 className="text-4xl font-black tracking-tighter text-foreground">
-            GYM BROS
-          </h1>
-          <p className="text-muted-foreground text-sm">
-            Find your squad. Push your limits.
-          </p>
+          <h1 className="text-4xl font-black tracking-tighter text-foreground">GYM BROS</h1>
+          <p className="text-muted-foreground text-sm">Find your squad. Push your limits.</p>
         </div>
 
         {/* Mode Toggle */}
@@ -71,34 +111,17 @@ export default function AuthPage() {
           >
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="email"
-                placeholder="Email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-10 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground"
-              />
+              <Input type="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} className="pl-10 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground" />
             </div>
             <div className="relative">
               <Lock size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type={showPassword ? "text" : "password"}
-                placeholder="Password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="pl-10 pr-10 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground"
-              >
+              <Input type={showPassword ? "text" : "password"} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="pl-10 pr-10 h-12 bg-secondary border-border text-foreground placeholder:text-muted-foreground" />
+              <button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-
-            <Button type="submit" variant="hero" size="xl" className="w-full">
-              {mode === "login" ? "LET'S GO" : "JOIN THE SQUAD"}
+            <Button type="submit" variant="hero" size="xl" className="w-full" disabled={loading}>
+              {loading ? "..." : mode === "login" ? "LET'S GO" : "JOIN THE SQUAD"}
             </Button>
           </motion.form>
         </AnimatePresence>
@@ -112,7 +135,7 @@ export default function AuthPage() {
 
         {/* Social Login */}
         <div className="space-y-3">
-          <Button variant="outline" size="lg" className="w-full h-12">
+          <Button variant="outline" size="lg" className="w-full h-12" onClick={() => handleOAuth("google")} disabled={loading}>
             <svg viewBox="0 0 24 24" className="w-5 h-5 mr-2">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
               <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
@@ -121,7 +144,7 @@ export default function AuthPage() {
             </svg>
             Continue with Google
           </Button>
-          <Button variant="outline" size="lg" className="w-full h-12">
+          <Button variant="outline" size="lg" className="w-full h-12" onClick={() => handleOAuth("apple")} disabled={loading}>
             <svg viewBox="0 0 24 24" className="w-5 h-5 mr-2 fill-foreground">
               <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z"/>
             </svg>
@@ -129,9 +152,7 @@ export default function AuthPage() {
           </Button>
         </div>
 
-        <p className="text-center text-xs text-muted-foreground">
-          No flakes. No excuses. Just sport.
-        </p>
+        <p className="text-center text-xs text-muted-foreground">No flakes. No excuses. Just sport.</p>
       </motion.div>
     </div>
   );
