@@ -1,9 +1,10 @@
-import { Map, Plus, MessageSquare, User } from "lucide-react";
+import { Map, Plus, MessageSquare, User, Compass } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { icon: Map, label: "Discover", path: "/" },
+  { icon: Compass, label: "Discover", path: "/" },
+  { icon: Map, label: "Map", path: "/map" },
   { icon: Plus, label: "Create", path: "/create" },
   { icon: MessageSquare, label: "Chats", path: "/chats" },
   { icon: User, label: "Profile", path: "/profile" },
@@ -23,11 +24,11 @@ export default function BottomNav() {
               key={item.path}
               onClick={() => navigate(item.path)}
               className={cn(
-                "flex flex-col items-center gap-1 px-4 py-2 transition-colors active-press",
+                "flex flex-col items-center gap-1 px-3 py-2 transition-colors active-press",
                 active ? "text-primary" : "text-muted-foreground"
               )}
             >
-              <item.icon size={22} strokeWidth={active ? 2.5 : 1.5} />
+              <item.icon size={20} strokeWidth={active ? 2.5 : 1.5} />
               <span className="text-[10px] font-semibold tracking-wide uppercase">
                 {item.label}
               </span>

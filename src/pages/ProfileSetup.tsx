@@ -1,16 +1,21 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { motion } from "framer-motion";
-import { Camera, MapPin, Check, Loader2 } from "lucide-react";
+import { Camera, MapPin, Check, Loader2, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ActivityIcon from "@/components/ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
-const ACTIVITIES = ["Lifting", "Basketball", "Golf", "Running", "Pickleball"];
+interface Activity {
+  id: string;
+  name: string;
+  slug: string;
+  icon_slug: string | null;
+}
 
 export default function ProfileSetup() {
   const [step, setStep] = useState(0);
@@ -20,9 +25,17 @@ export default function ProfileSetup() {
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [activities, setActivities] = useState<Activity[]>([]);
+  const [sportSearch, setSportSearch] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { user, refreshProfile } = useAuth();
+
+  useEffect(() => {
+    supabase.from("activities").select("*").order("name").then(({ data }) => {
+      if (data) setActivities(data as Activity[]);
+    });
+  }, []);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -32,13 +45,16 @@ export default function ProfileSetup() {
     }
   };
 
+  const filteredActivities = activities.filter(a =>
+    a.name.toLowerCase().includes(sportSearch.toLowerCase())
+  );
+
   const handleFinish = async () => {
     if (!user) return;
     setSaving(true);
     try {
       let profileImageUrl: string | null = null;
 
-      // Upload photo if selected
       if (photoFile) {
         const ext = photoFile.name.split(".").pop();
         const path = `${user.id}/profile.${ext}`;
@@ -50,7 +66,6 @@ export default function ProfileSetup() {
         profileImageUrl = urlData.publicUrl;
       }
 
-      // Request location
       let lat: number | null = null;
       let lng: number | null = null;
       try {
@@ -59,11 +74,8 @@ export default function ProfileSetup() {
         );
         lat = pos.coords.latitude;
         lng = pos.coords.longitude;
-      } catch {
-        // Location denied — that's OK
-      }
+      } catch {}
 
-      // Update profile
       const { error } = await supabase
         .from("profiles")
         .update({
@@ -77,6 +89,25 @@ export default function ProfileSetup() {
 
       if (error) throw error;
 
+      // Save selected sports
+      if (selected.length > 0) {
+        // Get profile id
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("id")
+          .eq("user_id", user.id)
+          .single();
+
+        if (prof) {
+          const rows = selected.map((actId, i) => ({
+            user_id: prof.id,
+            activity_id: actId,
+            priority: i,
+          }));
+          await supabase.from("user_sports").insert(rows);
+        }
+      }
+
       await refreshProfile();
       toast.success("Profile set up!");
       navigate("/");
@@ -85,6 +116,10 @@ export default function ProfileSetup() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const toggleSport = (id: string) => {
+    setSelected(prev => prev.includes(id) ? prev.filter(a => a !== id) : [...prev, id]);
   };
 
   const steps = [
@@ -118,24 +153,40 @@ export default function ProfileSetup() {
         )}
       </button>
     </motion.div>,
-    // Step 2: Activities
-    <motion.div key="activities" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
+    // Step 2: Activities (expanded, searchable)
+    <motion.div key="activities" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
       <div className="space-y-2">
         <h2 className="text-2xl font-black text-foreground">WHAT'S YOUR SPORT?</h2>
-        <p className="text-sm text-muted-foreground">Select all that apply.</p>
+        <p className="text-sm text-muted-foreground">Select all that apply. Drag to prioritize later.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        {ACTIVITIES.map((act) => {
-          const isSelected = selected.includes(act);
+      <div className="relative">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          placeholder="Search sports..."
+          value={sportSearch}
+          onChange={(e) => setSportSearch(e.target.value)}
+          className="pl-9 h-10 bg-secondary border-border text-foreground"
+        />
+      </div>
+      {selected.length > 0 && (
+        <p className="text-xs text-primary font-bold">{selected.length} selected</p>
+      )}
+      <div className="grid grid-cols-2 gap-2 max-h-[280px] overflow-y-auto pr-1">
+        {filteredActivities.map((act) => {
+          const isSelected = selected.includes(act.id);
           return (
             <button
-              key={act}
-              onClick={() => setSelected((prev) => isSelected ? prev.filter((a) => a !== act) : [...prev, act])}
-              className={`flex items-center gap-3 p-4 rounded-lg border transition-all active-press ${isSelected ? "border-primary bg-primary/10 text-primary" : "border-border bg-secondary text-muted-foreground"}`}
+              key={act.id}
+              onClick={() => toggleSport(act.id)}
+              className={`flex items-center gap-2 p-3 rounded-lg border transition-all active-press text-left ${
+                isSelected
+                  ? "border-primary bg-primary/10 text-primary"
+                  : "border-border bg-secondary text-muted-foreground"
+              }`}
             >
-              <ActivityIcon activity={act} size={20} />
-              <span className="text-sm font-bold">{act}</span>
-              {isSelected && <Check size={16} className="ml-auto" />}
+              <ActivityIcon activity={act.slug} iconSlug={act.icon_slug || undefined} size={18} />
+              <span className="text-xs font-bold truncate flex-1">{act.name}</span>
+              {isSelected && <Check size={14} className="shrink-0" />}
             </button>
           );
         })}
@@ -156,7 +207,6 @@ export default function ProfileSetup() {
 
   return (
     <div className="min-h-svh bg-background flex flex-col px-6 py-8">
-      {/* Progress */}
       <div className="flex gap-2 mb-8">
         {steps.map((_, i) => (
           <div key={i} className={`h-1 flex-1 rounded-full transition-colors ${i <= step ? "bg-primary" : "bg-secondary"}`} />

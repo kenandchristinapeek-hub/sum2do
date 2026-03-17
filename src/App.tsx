@@ -15,6 +15,7 @@ import ChatsList from "./pages/ChatsList";
 import Profile from "./pages/Profile";
 import Admin from "./pages/Admin";
 import ReportUser from "./pages/ReportUser";
+import MapPage from "./pages/MapPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -33,6 +34,9 @@ const App = () => (
             } />
             <Route path="/" element={
               <ProtectedRoute><Home /></ProtectedRoute>
+            } />
+            <Route path="/map" element={
+              <ProtectedRoute><MapPage /></ProtectedRoute>
             } />
             <Route path="/create" element={
               <ProtectedRoute><CreateMeetup /></ProtectedRoute>

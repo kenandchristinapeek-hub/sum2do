@@ -11,18 +11,22 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
-const ACTIVITY_FILTERS = ["All", "Lifting", "Basketball", "Golf", "Running", "Pickleball"];
+// Activity filters loaded dynamically
 
 export default function HomePage() {
   const [activeFilter, setActiveFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [meetups, setMeetups] = useState<Meetup[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activityFilters, setActivityFilters] = useState<string[]>(["All"]);
   const navigate = useNavigate();
   const { profile } = useAuth();
 
   useEffect(() => {
     fetchMeetups();
+    supabase.from("activities").select("name").order("name").then(({ data }) => {
+      if (data) setActivityFilters(["All", ...data.map((a: any) => a.name)]);
+    });
   }, []);
 
   const fetchMeetups = async () => {
@@ -109,7 +113,7 @@ export default function HomePage() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
-          {ACTIVITY_FILTERS.map((act) => (
+          {activityFilters.map((act) => (
             <button
               key={act}
               onClick={() => setActiveFilter(act)}
