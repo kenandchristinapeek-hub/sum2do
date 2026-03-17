@@ -35,6 +35,68 @@ export type Database = {
         }
         Relationships: []
       }
+      map_pins: {
+        Row: {
+          category: string
+          created_at: string
+          creator_id: string
+          description: string | null
+          end_time: string | null
+          external_link: string | null
+          id: string
+          is_active: boolean
+          is_approved: boolean
+          latitude: number
+          location_name: string
+          longitude: number
+          sport_type: string | null
+          start_time: string | null
+          title: string
+        }
+        Insert: {
+          category?: string
+          created_at?: string
+          creator_id: string
+          description?: string | null
+          end_time?: string | null
+          external_link?: string | null
+          id?: string
+          is_active?: boolean
+          is_approved?: boolean
+          latitude: number
+          location_name: string
+          longitude: number
+          sport_type?: string | null
+          start_time?: string | null
+          title: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          creator_id?: string
+          description?: string | null
+          end_time?: string | null
+          external_link?: string | null
+          id?: string
+          is_active?: boolean
+          is_approved?: boolean
+          latitude?: number
+          location_name?: string
+          longitude?: number
+          sport_type?: string | null
+          start_time?: string | null
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "map_pins_creator_id_fkey"
+            columns: ["creator_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       meetup_participants: {
         Row: {
           id: string
@@ -360,6 +422,45 @@ export type Database = {
           user_id?: string
         }
         Relationships: []
+      }
+      user_sports: {
+        Row: {
+          activity_id: string
+          created_at: string
+          id: string
+          priority: number | null
+          user_id: string
+        }
+        Insert: {
+          activity_id: string
+          created_at?: string
+          id?: string
+          priority?: number | null
+          user_id: string
+        }
+        Update: {
+          activity_id?: string
+          created_at?: string
+          id?: string
+          priority?: number | null
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "user_sports_activity_id_fkey"
+            columns: ["activity_id"]
+            isOneToOne: false
+            referencedRelation: "activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "user_sports_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
