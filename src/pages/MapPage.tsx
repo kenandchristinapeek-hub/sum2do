@@ -1,0 +1,349 @@
+import { useState, useEffect, useCallback } from "react";
+import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import BottomNav from "@/components/BottomNav";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
+import { Plus, Filter, MapPin, Calendar, ExternalLink, Loader2 } from "lucide-react";
+import { format } from "date-fns";
+
+// Fix default marker icons
+delete (L.Icon.Default.prototype as any)._getIconUrl;
+L.Icon.Default.mergeOptions({
+  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
+  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
+  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+});
+
+const CATEGORIES = [
+  { value: "all", label: "All" },
+  { value: "event", label: "Events" },
+  { value: "deal", label: "Deals" },
+  { value: "store", label: "Stores" },
+  { value: "meetup", label: "Meetups" },
+];
+
+const CATEGORY_COLORS: Record<string, string> = {
+  event: "#D4FF00",
+  deal: "#FF6B6B",
+  store: "#4ECDC4",
+  meetup: "#A78BFA",
+};
+
+function createColorIcon(color: string) {
+  return new L.DivIcon({
+    className: "custom-marker",
+    html: `<div style="width:28px;height:28px;border-radius:50%;background:${color};border:3px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.4);"></div>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -14],
+  });
+}
+
+interface MapPinData {
+  id: string;
+  title: string;
+  description: string | null;
+  category: string;
+  sport_type: string | null;
+  location_name: string;
+  latitude: number;
+  longitude: number;
+  start_time: string | null;
+  end_time: string | null;
+  external_link: string | null;
+  creator_id: string;
+  created_at: string;
+}
+
+function DropPinMode({ onPin }: { onPin: (lat: number, lng: number) => void }) {
+  useMapEvents({
+    click(e) {
+      onPin(e.latlng.lat, e.latlng.lng);
+    },
+  });
+  return null;
+}
+
+function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
+  const map = useMap();
+  useEffect(() => {
+    map.setView([lat, lng], 12);
+  }, [lat, lng, map]);
+  return null;
+}
+
+export default function MapPage() {
+  const { profile } = useAuth();
+  const [pins, setPins] = useState<MapPinData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("all");
+  const [dropping, setDropping] = useState(false);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [newPin, setNewPin] = useState({ lat: 0, lng: 0, title: "", description: "", category: "event", sport_type: "", location_name: "", external_link: "", start_time: "" });
+  const [saving, setSaving] = useState(false);
+  const [userLat, setUserLat] = useState(40.7128);
+  const [userLng, setUserLng] = useState(-74.006);
+
+  useEffect(() => {
+    if (profile?.location_lat && profile?.location_lng) {
+      setUserLat(profile.location_lat);
+      setUserLng(profile.location_lng);
+    } else {
+      navigator.geolocation?.getCurrentPosition(
+        (pos) => { setUserLat(pos.coords.latitude); setUserLng(pos.coords.longitude); },
+        () => {}
+      );
+    }
+  }, [profile]);
+
+  const fetchPins = useCallback(async () => {
+    try {
+      const { data, error } = await supabase
+        .from("map_pins")
+        .select("*")
+        .eq("is_active", true)
+        .eq("is_approved", true);
+      if (error) throw error;
+      setPins((data as MapPinData[]) || []);
+    } catch {
+      toast.error("Failed to load map pins");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchPins(); }, [fetchPins]);
+
+  const filtered = filter === "all" ? pins : pins.filter(p => p.category === filter);
+
+  const handleDropPin = (lat: number, lng: number) => {
+    setNewPin(prev => ({ ...prev, lat, lng }));
+    setDropping(false);
+    setCreateOpen(true);
+  };
+
+  const handleCreatePin = async () => {
+    if (!profile || !newPin.title || !newPin.location_name) {
+      return toast.error("Fill in title and location");
+    }
+    setSaving(true);
+    try {
+      const { error } = await supabase.from("map_pins").insert({
+        creator_id: profile.id,
+        title: newPin.title,
+        description: newPin.description || null,
+        category: newPin.category,
+        sport_type: newPin.sport_type || null,
+        location_name: newPin.location_name,
+        latitude: newPin.lat,
+        longitude: newPin.lng,
+        start_time: newPin.start_time ? new Date(newPin.start_time).toISOString() : null,
+        external_link: newPin.external_link || null,
+      });
+      if (error) throw error;
+      toast.success("Pin added!");
+      setCreateOpen(false);
+      setNewPin({ lat: 0, lng: 0, title: "", description: "", category: "event", sport_type: "", location_name: "", external_link: "", start_time: "" });
+      fetchPins();
+    } catch (err: any) {
+      toast.error(err.message || "Failed to create pin");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="min-h-svh bg-background pb-20 flex flex-col">
+      {/* Header */}
+      <div className="sticky top-0 z-[1000] bg-background/95 backdrop-blur-sm border-b border-border px-4 py-3">
+        <div className="flex items-center justify-between mb-2">
+          <h1 className="text-2xl font-black tracking-tighter text-foreground">MAP</h1>
+          <div className="flex gap-2">
+            <Button
+              variant={dropping ? "default" : "outline"}
+              size="sm"
+              onClick={() => setDropping(!dropping)}
+              className="gap-1.5"
+            >
+              <MapPin size={14} />
+              {dropping ? "Cancel" : "Drop Pin"}
+            </Button>
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat.value}
+              onClick={() => setFilter(cat.value)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold tracking-wide uppercase whitespace-nowrap transition-all active-press ${
+                filter === cat.value
+                  ? "bg-primary text-primary-foreground shadow-brutal-sm"
+                  : "bg-secondary text-muted-foreground border border-border"
+              }`}
+            >
+              {cat.value !== "all" && (
+                <span
+                  className="inline-block w-2 h-2 rounded-full mr-1.5"
+                  style={{ backgroundColor: CATEGORY_COLORS[cat.value] }}
+                />
+              )}
+              {cat.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Dropping indicator */}
+      {dropping && (
+        <div className="bg-primary/20 border-b border-primary/30 px-4 py-2 text-center z-[999]">
+          <p className="text-xs font-bold text-primary">TAP THE MAP TO DROP A PIN</p>
+        </div>
+      )}
+
+      {/* Map */}
+      <div className="flex-1 relative" style={{ minHeight: "calc(100svh - 180px)" }}>
+        {loading ? (
+          <div className="flex items-center justify-center h-full">
+            <Loader2 className="animate-spin text-primary" size={32} />
+          </div>
+        ) : (
+          <MapContainer
+            center={[userLat, userLng]}
+            zoom={12}
+            className="w-full h-full"
+            style={{ height: "100%", minHeight: "400px" }}
+            zoomControl={false}
+          >
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org">OSM</a>'
+              url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+            />
+            <RecenterMap lat={userLat} lng={userLng} />
+            {dropping && <DropPinMode onPin={handleDropPin} />}
+
+            {filtered.map((pin) => (
+              <Marker
+                key={pin.id}
+                position={[pin.latitude, pin.longitude]}
+                icon={createColorIcon(CATEGORY_COLORS[pin.category] || "#D4FF00")}
+              >
+                <Popup>
+                  <div className="min-w-[200px] space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Badge variant="outline" className="text-[10px] uppercase">
+                        {pin.category}
+                      </Badge>
+                      {pin.sport_type && (
+                        <span className="text-[10px] text-gray-500">{pin.sport_type}</span>
+                      )}
+                    </div>
+                    <h3 className="font-bold text-sm text-gray-900">{pin.title}</h3>
+                    <p className="text-xs text-gray-500">{pin.location_name}</p>
+                    {pin.description && (
+                      <p className="text-xs text-gray-600">{pin.description}</p>
+                    )}
+                    {pin.start_time && (
+                      <div className="flex items-center gap-1 text-xs text-gray-500">
+                        <Calendar size={10} />
+                        {format(new Date(pin.start_time), "MMM d, yyyy h:mm a")}
+                      </div>
+                    )}
+                    {pin.external_link && (
+                      <a
+                        href={pin.external_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+                      >
+                        <ExternalLink size={10} /> View Details
+                      </a>
+                    )}
+                  </div>
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+        )}
+      </div>
+
+      {/* Create Pin Dialog */}
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="max-w-sm bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-foreground font-black">ADD PIN</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <Input
+              placeholder="Title"
+              value={newPin.title}
+              onChange={(e) => setNewPin(p => ({ ...p, title: e.target.value }))}
+              className="bg-secondary border-border text-foreground"
+            />
+            <Select value={newPin.category} onValueChange={(v) => setNewPin(p => ({ ...p, category: v }))}>
+              <SelectTrigger className="bg-secondary border-border text-foreground">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="event">Event</SelectItem>
+                <SelectItem value="deal">Deal</SelectItem>
+                <SelectItem value="store">Store</SelectItem>
+                <SelectItem value="meetup">Meetup</SelectItem>
+              </SelectContent>
+            </Select>
+            <Input
+              placeholder="Location name"
+              value={newPin.location_name}
+              onChange={(e) => setNewPin(p => ({ ...p, location_name: e.target.value }))}
+              className="bg-secondary border-border text-foreground"
+            />
+            <Input
+              placeholder="Sport type (optional)"
+              value={newPin.sport_type}
+              onChange={(e) => setNewPin(p => ({ ...p, sport_type: e.target.value }))}
+              className="bg-secondary border-border text-foreground"
+            />
+            <Textarea
+              placeholder="Description"
+              value={newPin.description}
+              onChange={(e) => setNewPin(p => ({ ...p, description: e.target.value }))}
+              className="bg-secondary border-border text-foreground resize-none"
+              rows={2}
+            />
+            <Input
+              type="datetime-local"
+              value={newPin.start_time}
+              onChange={(e) => setNewPin(p => ({ ...p, start_time: e.target.value }))}
+              className="bg-secondary border-border text-foreground"
+            />
+            <Input
+              placeholder="External link (optional)"
+              value={newPin.external_link}
+              onChange={(e) => setNewPin(p => ({ ...p, external_link: e.target.value }))}
+              className="bg-secondary border-border text-foreground"
+            />
+            <p className="text-xs text-muted-foreground">
+              📍 {newPin.lat.toFixed(4)}, {newPin.lng.toFixed(4)}
+            </p>
+            <Button variant="hero" size="xl" className="w-full" onClick={handleCreatePin} disabled={saving}>
+              {saving ? <Loader2 className="animate-spin" /> : "ADD PIN"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <BottomNav />
+    </div>
+  );
+}
