@@ -18,6 +18,7 @@ export default function HomePage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [meetups, setMeetups] = useState<Meetup[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activityFilters, setActivityFilters] = useState<string[]>(["All"]);
   const navigate = useNavigate();
   const { profile } = useAuth();
 
