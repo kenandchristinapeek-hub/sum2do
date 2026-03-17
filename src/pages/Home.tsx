@@ -24,6 +24,9 @@ export default function HomePage() {
 
   useEffect(() => {
     fetchMeetups();
+    supabase.from("activities").select("name").order("name").then(({ data }) => {
+      if (data) setActivityFilters(["All", ...data.map((a: any) => a.name)]);
+    });
   }, []);
 
   const fetchMeetups = async () => {
