@@ -113,7 +113,7 @@ export default function HomePage() {
         </div>
 
         <div className="flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 scrollbar-hide">
-          {ACTIVITY_FILTERS.map((act) => (
+          {activityFilters.map((act) => (
             <button
               key={act}
               onClick={() => setActiveFilter(act)}
