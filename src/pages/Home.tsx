@@ -11,7 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
-const ACTIVITY_FILTERS = ["All", "Lifting", "Basketball", "Golf", "Running", "Pickleball"];
+// Activity filters loaded dynamically
 
 export default function HomePage() {
   const [activeFilter, setActiveFilter] = useState("All");
