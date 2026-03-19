@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { CheckCircle2, Star, Flag, Settings, LogOut, Shield, ArrowLeft } from "lucide-react";
+import { CheckCircle2, Star, Flag, Settings, LogOut, Shield, ArrowLeft, UserPlus, UserCheck, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BottomNav from "@/components/BottomNav";
 import ActivityIcon from "@/components/ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
 
 export default function ProfilePage() {
   const { userId } = useParams();
@@ -14,10 +15,13 @@ export default function ProfilePage() {
   const [profileData, setProfileData] = useState<any>(null);
   const [stats, setStats] = useState({ rating: 0, meetups: 0 });
   const [loading, setLoading] = useState(true);
+  const [friendStatus, setFriendStatus] = useState<"none" | "pending_sent" | "pending_received" | "accepted">("none");
+  const [friendshipId, setFriendshipId] = useState<string | null>(null);
   const isOwnProfile = !userId || userId === myProfile?.id;
 
   useEffect(() => {
     fetchProfile();
+    if (!isOwnProfile) fetchFriendStatus();
   }, [userId, myProfile]);
 
   const fetchProfile = async () => {
@@ -53,6 +57,45 @@ export default function ProfilePage() {
       // silent
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchFriendStatus = async () => {
+    const targetId = isOwnProfile ? myProfile?.id : userId;
+    if (!targetId || !myProfile) return;
+    // Check if friendship exists
+    const { data: f1 } = await supabase
+      .from("friendships")
+      .select("id, status, requester_id")
+      .or(`and(requester_id.eq.${myProfile.id},addressee_id.eq.${targetId}),and(requester_id.eq.${targetId},addressee_id.eq.${myProfile.id})`)
+      .maybeSingle();
+    if (f1) {
+      setFriendshipId(f1.id);
+      if (f1.status === "accepted") setFriendStatus("accepted");
+      else if (f1.requester_id === myProfile.id) setFriendStatus("pending_sent");
+      else setFriendStatus("pending_received");
+    } else {
+      setFriendStatus("none");
+      setFriendshipId(null);
+    }
+  };
+
+  const handleFriendAction = async () => {
+    if (!myProfile || !profileData) return;
+    try {
+      if (friendStatus === "none") {
+        await supabase.from("friendships").insert({ requester_id: myProfile.id, addressee_id: profileData.id });
+        toast.success("Friend request sent!");
+      } else if (friendStatus === "pending_received" && friendshipId) {
+        await supabase.from("friendships").update({ status: "accepted", updated_at: new Date().toISOString() }).eq("id", friendshipId);
+        toast.success("Friend request accepted!");
+      } else if (friendshipId) {
+        await supabase.from("friendships").delete().eq("id", friendshipId);
+        toast.success("Removed");
+      }
+      await fetchFriendStatus();
+    } catch (err: any) {
+      toast.error(err.message || "Action failed");
     }
   };
 
@@ -137,10 +180,22 @@ export default function ProfilePage() {
         )}
 
         {!isOwnProfile && (
-          <Button variant="outline" className="w-full justify-start gap-3 text-destructive" onClick={() => navigate(`/report/${profileData.id}`)}>
-            <Flag size={18} />
-            Report User
-          </Button>
+          <div className="space-y-3">
+            <Button
+              variant={friendStatus === "accepted" ? "outline" : "default"}
+              className="w-full justify-start gap-3"
+              onClick={handleFriendAction}
+            >
+              {friendStatus === "none" && <><UserPlus size={18} /> Add Friend</>}
+              {friendStatus === "pending_sent" && <><Clock size={18} /> Request Sent</>}
+              {friendStatus === "pending_received" && <><UserCheck size={18} /> Accept Request</>}
+              {friendStatus === "accepted" && <><UserCheck size={18} className="text-primary" /> Friends</>}
+            </Button>
+            <Button variant="outline" className="w-full justify-start gap-3 text-destructive" onClick={() => navigate(`/report/${profileData.id}`)}>
+              <Flag size={18} />
+              Report User
+            </Button>
+          </div>
         )}
 
         {isOwnProfile && (
