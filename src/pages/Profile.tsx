@@ -1,11 +1,12 @@
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { CheckCircle2, Star, Flag, Settings, LogOut, Shield, ArrowLeft } from "lucide-react";
+import { CheckCircle2, Star, Flag, Settings, LogOut, Shield, ArrowLeft, UserPlus, UserCheck, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import BottomNav from "@/components/BottomNav";
 import ActivityIcon from "@/components/ActivityIcon";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
+import { toast } from "sonner";
 
 export default function ProfilePage() {
   const { userId } = useParams();
