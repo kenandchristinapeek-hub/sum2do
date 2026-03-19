@@ -14,7 +14,7 @@ import BottomNav from "@/components/BottomNav";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Plus, Filter, MapPin, Calendar, ExternalLink, Loader as Loader2 } from "lucide-react";
+import { Plus, Filter, MapPin, Calendar, ExternalLink, Loader2 } from "lucide-react";
 import { format } from "date-fns";
 
 // Fix default marker icons
