@@ -60,6 +60,45 @@ export default function ProfilePage() {
     }
   };
 
+  const fetchFriendStatus = async () => {
+    const targetId = isOwnProfile ? myProfile?.id : userId;
+    if (!targetId || !myProfile) return;
+    // Check if friendship exists
+    const { data: f1 } = await supabase
+      .from("friendships")
+      .select("id, status, requester_id")
+      .or(`and(requester_id.eq.${myProfile.id},addressee_id.eq.${targetId}),and(requester_id.eq.${targetId},addressee_id.eq.${myProfile.id})`)
+      .maybeSingle();
+    if (f1) {
+      setFriendshipId(f1.id);
+      if (f1.status === "accepted") setFriendStatus("accepted");
+      else if (f1.requester_id === myProfile.id) setFriendStatus("pending_sent");
+      else setFriendStatus("pending_received");
+    } else {
+      setFriendStatus("none");
+      setFriendshipId(null);
+    }
+  };
+
+  const handleFriendAction = async () => {
+    if (!myProfile || !profileData) return;
+    try {
+      if (friendStatus === "none") {
+        await supabase.from("friendships").insert({ requester_id: myProfile.id, addressee_id: profileData.id });
+        toast.success("Friend request sent!");
+      } else if (friendStatus === "pending_received" && friendshipId) {
+        await supabase.from("friendships").update({ status: "accepted", updated_at: new Date().toISOString() }).eq("id", friendshipId);
+        toast.success("Friend request accepted!");
+      } else if (friendshipId) {
+        await supabase.from("friendships").delete().eq("id", friendshipId);
+        toast.success("Removed");
+      }
+      await fetchFriendStatus();
+    } catch (err: any) {
+      toast.error(err.message || "Action failed");
+    }
+  };
+
   const handleSignOut = async () => {
     await signOut();
     navigate("/auth");
