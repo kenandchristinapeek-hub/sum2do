@@ -180,10 +180,22 @@ export default function ProfilePage() {
         )}
 
         {!isOwnProfile && (
-          <Button variant="outline" className="w-full justify-start gap-3 text-destructive" onClick={() => navigate(`/report/${profileData.id}`)}>
-            <Flag size={18} />
-            Report User
-          </Button>
+          <div className="space-y-3">
+            <Button
+              variant={friendStatus === "accepted" ? "outline" : "default"}
+              className="w-full justify-start gap-3"
+              onClick={handleFriendAction}
+            >
+              {friendStatus === "none" && <><UserPlus size={18} /> Add Friend</>}
+              {friendStatus === "pending_sent" && <><Clock size={18} /> Request Sent</>}
+              {friendStatus === "pending_received" && <><UserCheck size={18} /> Accept Request</>}
+              {friendStatus === "accepted" && <><UserCheck size={18} className="text-primary" /> Friends</>}
+            </Button>
+            <Button variant="outline" className="w-full justify-start gap-3 text-destructive" onClick={() => navigate(`/report/${profileData.id}`)}>
+              <Flag size={18} />
+              Report User
+            </Button>
+          </div>
         )}
 
         {isOwnProfile && (
