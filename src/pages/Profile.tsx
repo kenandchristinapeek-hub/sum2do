@@ -21,6 +21,7 @@ export default function ProfilePage() {
 
   useEffect(() => {
     fetchProfile();
+    if (!isOwnProfile) fetchFriendStatus();
   }, [userId, myProfile]);
 
   const fetchProfile = async () => {
