@@ -39,6 +39,9 @@ const App = () => (
             <Route path="/map" element={
               <ProtectedRoute><MapPage /></ProtectedRoute>
             } />
+            <Route path="/friends" element={
+              <ProtectedRoute><Friends /></ProtectedRoute>
+            } />
             <Route path="/create" element={
               <ProtectedRoute><CreateMeetup /></ProtectedRoute>
             } />

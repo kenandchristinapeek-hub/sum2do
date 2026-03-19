@@ -1,9 +1,9 @@
-import { Map, Plus, MessageSquare, User, Compass } from "lucide-react";
+import { Map, Plus, MessageSquare, User, Users } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@/lib/utils";
 
 const navItems = [
-  { icon: Compass, label: "Discover", path: "/" },
+  { icon: Users, label: "Friends", path: "/friends" },
   { icon: Map, label: "Map", path: "/map" },
   { icon: Plus, label: "Create", path: "/create" },
   { icon: MessageSquare, label: "Chats", path: "/chats" },
