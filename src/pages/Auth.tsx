@@ -77,7 +77,7 @@ export default function AuthPage() {
               <Zap size={22} className="text-primary-foreground" />
             </div>
           </div>
-          <h1 className="text-4xl font-black tracking-tighter text-foreground">GYM BROS</h1>
+          <h1 className="text-4xl font-black tracking-tighter text-foreground">SUM2DO</h1>
           <p className="text-muted-foreground text-sm">Find your squad. Push your limits.</p>
         </div>
 
