@@ -15,6 +15,8 @@ export default function ProfilePage() {
   const [profileData, setProfileData] = useState<any>(null);
   const [stats, setStats] = useState({ rating: 0, meetups: 0 });
   const [loading, setLoading] = useState(true);
+  const [friendStatus, setFriendStatus] = useState<"none" | "pending_sent" | "pending_received" | "accepted">("none");
+  const [friendshipId, setFriendshipId] = useState<string | null>(null);
   const isOwnProfile = !userId || userId === myProfile?.id;
 
   useEffect(() => {
