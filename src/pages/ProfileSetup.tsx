@@ -1,11 +1,12 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { motion } from "framer-motion";
-import { Camera, MapPin, Check, Loader2, Search } from "lucide-react";
+import { MapPin, Check, Loader2, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import ActivityIcon from "@/components/ActivityIcon";
+import LiveCamera from "@/components/LiveCamera";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -17,32 +18,31 @@ interface Activity {
   icon_slug: string | null;
 }
 
+
 export default function ProfileSetup() {
   const [step, setStep] = useState(0);
   const [username, setUsername] = useState("");
   const [bio, setBio] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoBlob, setPhotoBlob] = useState<Blob | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [activities, setActivities] = useState<Activity[]>([]);
   const [sportSearch, setSportSearch] = useState("");
-  const fileRef = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const { user, refreshProfile } = useAuth();
 
   useEffect(() => {
     supabase.from("activities").select("*").order("name").then(({ data }) => {
       if (data) setActivities(data as Activity[]);
-    });
+    }).catch(() => {});
   }, []);
 
-  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setPhotoFile(file);
-      setPhotoPreview(URL.createObjectURL(file));
-    }
+  const handlePhotoCapture = (blob: Blob, previewUrl: string) => {
+    setPhotoBlob(blob);
+    setPhotoPreview(previewUrl);
+    // Auto-advance to next step after capture
+    setStep((s) => s + 1);
   };
 
   const filteredActivities = activities.filter(a =>
@@ -55,15 +55,14 @@ export default function ProfileSetup() {
     try {
       let profileImageUrl: string | null = null;
 
-      if (photoFile) {
-        const ext = photoFile.name.split(".").pop();
-        const path = `${user.id}/profile.${ext}`;
+      if (photoBlob) {
+        const path = `${user.id}/profile.jpg`;
         const { error: uploadError } = await supabase.storage
           .from("avatars")
-          .upload(path, photoFile, { upsert: true });
+          .upload(path, photoBlob, { upsert: true, contentType: "image/jpeg" });
         if (uploadError) throw uploadError;
         const { data: urlData } = supabase.storage.from("avatars").getPublicUrl(path);
-        profileImageUrl = urlData.publicUrl;
+        profileImageUrl = urlData.publicUrl + `?t=${Date.now()}`;
       }
 
       let lat: number | null = null;
@@ -109,7 +108,7 @@ export default function ProfileSetup() {
       }
 
       await refreshProfile();
-      toast.success("Profile set up!");
+      toast.success("You're all set! Find a meetup or create your own.");
       navigate("/");
     } catch (err: any) {
       toast.error(err.message || "Failed to save profile");
@@ -132,26 +131,30 @@ export default function ProfileSetup() {
       <Input placeholder="@username" value={username} onChange={(e) => setUsername(e.target.value)} className="h-12 bg-secondary border-border text-foreground text-lg" />
       <Textarea placeholder="Short bio — what's your sport?" value={bio} onChange={(e) => setBio(e.target.value)} className="bg-secondary border-border text-foreground resize-none" rows={3} />
     </motion.div>,
-    // Step 1: Photo
-    <motion.div key="photo" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} className="space-y-6">
+    // Step 1: Photo (live camera only — no camera roll)
+    <motion.div key="photo" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} className="space-y-5">
       <div className="space-y-2">
         <h2 className="text-2xl font-black text-foreground">SHOW YOUR FACE</h2>
-        <p className="text-sm text-muted-foreground">Real photos only. No fake profiles.</p>
+        <p className="text-sm text-muted-foreground">Take a live photo. No pictures from your camera roll.</p>
       </div>
-      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoSelect} />
-      <button
-        onClick={() => fileRef.current?.click()}
-        className="w-full aspect-square max-w-[200px] mx-auto rounded-2xl border-2 border-dashed border-border bg-secondary flex flex-col items-center justify-center gap-3 text-muted-foreground hover:border-primary hover:text-primary transition-colors overflow-hidden"
-      >
-        {photoPreview ? (
-          <img src={photoPreview} alt="Preview" className="w-full h-full object-cover" />
-        ) : (
-          <>
-            <Camera size={40} />
-            <span className="text-sm font-semibold">Upload Photo</span>
-          </>
-        )}
-      </button>
+      {photoPreview ? (
+        <div className="space-y-3">
+          <div className="aspect-square rounded-2xl overflow-hidden border border-border">
+            <img src={photoPreview} alt="Profile" className="w-full h-full object-cover" />
+          </div>
+          <button
+            onClick={() => { setPhotoBlob(null); setPhotoPreview(null); }}
+            className="w-full py-2.5 rounded-xl border border-border text-sm font-bold text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Retake Photo
+          </button>
+        </div>
+      ) : (
+        <LiveCamera
+          onCapture={handlePhotoCapture}
+          hint="Center your face in the oval and tap Take Photo"
+        />
+      )}
     </motion.div>,
     // Step 2: Activities (expanded, searchable)
     <motion.div key="activities" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} className="space-y-4">
@@ -222,7 +225,7 @@ export default function ProfileSetup() {
           variant="hero"
           size="xl"
           className="w-full"
-          disabled={saving}
+          disabled={saving || (step === 1 && !photoPreview)}
           onClick={() => {
             if (step < steps.length - 1) setStep(step + 1);
             else handleFinish();

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { ArrowLeft, Eye, Ban, Trash2, Shield, MessageSquareX, UserX, CheckCircle } from "lucide-react";
+import { ArrowLeft, Eye, Ban, Trash2, Shield, MessageSquareX, UserX, CheckCircle, MapPin, Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -25,6 +25,7 @@ export default function AdminDashboard() {
   const [reports, setReports] = useState<any[]>([]);
   const [users, setUsers] = useState<any[]>([]);
   const [messages, setMessages] = useState<any[]>([]);
+  const [pendingPins, setPendingPins] = useState<any[]>([]);
   const [stats, setStats] = useState({ totalUsers: 0, activeReports: 0, bannedUsers: 0 });
   const [loading, setLoading] = useState(true);
   const [banReason, setBanReason] = useState("");
@@ -43,7 +44,7 @@ export default function AdminDashboard() {
 
   const fetchData = async () => {
     try {
-      const [reportsRes, usersRes] = await Promise.all([
+      const [reportsRes, usersRes, pinsRes] = await Promise.all([
         supabase
           .from("reports")
           .select(`*, reporter:profiles!reports_reporter_id_fkey ( username ), reported:profiles!reports_reported_user_id_fkey ( username, is_banned )`)
@@ -52,10 +53,17 @@ export default function AdminDashboard() {
           .from("profiles")
           .select("*")
           .order("created_at", { ascending: false }),
+        supabase
+          .from("map_pins")
+          .select("*")
+          .eq("is_approved", false)
+          .eq("is_active", true)
+          .order("created_at", { ascending: false }),
       ]);
 
       setReports(reportsRes.data || []);
       setUsers(usersRes.data || []);
+      setPendingPins(pinsRes.data || []);
 
       const allUsers = usersRes.data || [];
       const openReports = (reportsRes.data || []).filter((r: any) => r.status === "open").length;
@@ -78,10 +86,7 @@ export default function AdminDashboard() {
       .from("profiles")
       .update({ is_banned: true, ban_reason: reason } as any)
       .eq("id", profileId);
-    if (error) {
-      toast.error("Failed to ban user");
-      return;
-    }
+    if (error) { toast.error("Failed to ban user"); return; }
     toast.success("User banned");
     setBanReason("");
     fetchData();
@@ -92,35 +97,26 @@ export default function AdminDashboard() {
       .from("profiles")
       .update({ is_banned: false, ban_reason: null } as any)
       .eq("id", profileId);
-    if (error) {
-      toast.error("Failed to unban user");
-      return;
-    }
+    if (error) { toast.error("Failed to unban user"); return; }
     toast.success("User unbanned");
     fetchData();
   };
 
   const dismissReport = async (reportId: string) => {
-    const { error } = await supabase
-      .from("reports")
-      .update({ status: "dismissed" } as any)
-      .eq("id", reportId);
-    if (error) {
-      toast.error("Failed to dismiss report");
-      return;
-    }
+    const { error } = await supabase.from("reports").update({ status: "dismissed" } as any).eq("id", reportId);
+    if (error) { toast.error("Failed to dismiss report"); return; }
     toast.success("Report dismissed");
     fetchData();
   };
 
   const resolveReport = async (reportId: string) => {
-    const { error } = await supabase
-      .from("reports")
-      .update({ status: "resolved" } as any)
-      .eq("id", reportId);
-    if (error) {
-      toast.error("Failed to resolve report");
-      return;
+    const report = reports.find((r) => r.id === reportId);
+    const { error } = await supabase.from("reports").update({ status: "resolved" } as any).eq("id", reportId);
+    if (error) { toast.error("Failed to resolve report"); return; }
+    // Increment red_flags on the reported user
+    if (report?.reported_user_id) {
+      const { data: prof } = await supabase.from("profiles").select("red_flags").eq("id", report.reported_user_id).single();
+      await supabase.from("profiles").update({ red_flags: (prof?.red_flags || 0) + 1 } as any).eq("id", report.reported_user_id);
     }
     toast.success("Report resolved");
     fetchData();
@@ -128,10 +124,7 @@ export default function AdminDashboard() {
 
   const deleteMessage = async (messageId: string) => {
     const { error } = await supabase.from("messages").delete().eq("id", messageId);
-    if (error) {
-      toast.error("Failed to delete message");
-      return;
-    }
+    if (error) { toast.error("Failed to delete message"); return; }
     toast.success("Message deleted");
     setMessages((prev) => prev.filter((m) => m.id !== messageId));
   };
@@ -144,20 +137,22 @@ export default function AdminDashboard() {
       .ilike("message_text", `%${searchQuery}%`)
       .order("created_at", { ascending: false })
       .limit(50);
-    if (error) {
-      toast.error("Search failed");
-      return;
-    }
+    if (error) { toast.error("Search failed"); return; }
     setMessages(data || []);
   };
 
-  const deleteMeetup = async (meetupId: string) => {
-    const { error } = await supabase.from("meetups").delete().eq("id", meetupId);
-    if (error) {
-      toast.error("Failed to delete meetup");
-      return;
-    }
-    toast.success("Meetup deleted");
+  const approvePin = async (pinId: string) => {
+    const { error } = await supabase.from("map_pins").update({ is_approved: true } as any).eq("id", pinId);
+    if (error) { toast.error("Failed to approve pin"); return; }
+    toast.success("Pin approved — now visible on map");
+    setPendingPins((prev) => prev.filter((p) => p.id !== pinId));
+  };
+
+  const rejectPin = async (pinId: string) => {
+    const { error } = await supabase.from("map_pins").update({ is_active: false } as any).eq("id", pinId);
+    if (error) { toast.error("Failed to reject pin"); return; }
+    toast.success("Pin rejected");
+    setPendingPins((prev) => prev.filter((p) => p.id !== pinId));
   };
 
   if (adminLoading || loading) {
@@ -200,16 +195,24 @@ export default function AdminDashboard() {
         </div>
 
         <Tabs defaultValue="reports" className="w-full">
-          <TabsList className="w-full grid grid-cols-3">
+          <TabsList className="w-full grid grid-cols-4">
             <TabsTrigger value="reports">Reports</TabsTrigger>
             <TabsTrigger value="users">Users</TabsTrigger>
             <TabsTrigger value="messages">Messages</TabsTrigger>
+            <TabsTrigger value="pins" className="relative">
+              Pins
+              {pendingPins.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-4 h-4 bg-destructive rounded-full text-[10px] font-bold text-white flex items-center justify-center">
+                  {pendingPins.length}
+                </span>
+              )}
+            </TabsTrigger>
           </TabsList>
 
           {/* Reports Tab */}
           <TabsContent value="reports" className="space-y-3 mt-4">
             {reports.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-8 text-center">No reports. All clear! 💪</p>
+              <p className="text-sm text-muted-foreground py-8 text-center">No reports. All clear!</p>
             ) : (
               reports.map((report) => (
                 <div key={report.id} className="border border-border rounded-lg p-4 bg-card space-y-3">
@@ -387,6 +390,49 @@ export default function AdminDashboard() {
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
+                </div>
+              ))
+            )}
+          </TabsContent>
+
+          {/* Pins Tab */}
+          <TabsContent value="pins" className="space-y-3 mt-4">
+            {pendingPins.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-8 text-center">No pins pending approval.</p>
+            ) : (
+              pendingPins.map((pin) => (
+                <div key={pin.id} className="border border-border rounded-lg p-4 bg-card space-y-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
+                      <MapPin size={16} className="text-primary" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-foreground truncate">{pin.title}</p>
+                      <p className="text-xs text-muted-foreground">{pin.location_name}</p>
+                      <div className="flex gap-2 mt-1">
+                        <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest bg-secondary text-muted-foreground">
+                          {pin.category}
+                        </span>
+                        {pin.sport_type && (
+                          <span className="text-[10px] text-muted-foreground">{pin.sport_type}</span>
+                        )}
+                      </div>
+                      {pin.description && (
+                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{pin.description}</p>
+                      )}
+                      <p className="text-[10px] text-muted-foreground mt-1 font-mono">
+                        {pin.latitude.toFixed(4)}, {pin.longitude.toFixed(4)} · {new Date(pin.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="gap-1 flex-1" onClick={() => approvePin(pin.id)}>
+                      <Check size={14} /> Approve
+                    </Button>
+                    <Button variant="destructive" size="sm" className="gap-1 flex-1" onClick={() => rejectPin(pin.id)}>
+                      <X size={14} /> Reject
+                    </Button>
+                  </div>
                 </div>
               ))
             )}

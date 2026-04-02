@@ -1,24 +1,27 @@
 import { useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading, profile } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (!loading && !user) {
+      // Save the attempted URL so we can redirect back after login
+      sessionStorage.setItem("redirectAfterLogin", location.pathname + location.search);
       navigate("/auth", { replace: true });
     }
-    // If user exists but profile has no bio/username set (auto-generated), redirect to setup
-    if (!loading && user && profile && profile.username.startsWith("user_") && !profile.bio) {
+    // Redirect to profile setup if username is auto-generated (UUID-based) and no bio
+    if (!loading && user && profile && /^user_[a-f0-9]{8}/i.test(profile.username) && !profile.bio) {
       navigate("/profile-setup", { replace: true });
     }
     // If user is banned, sign them out
     if (!loading && profile && (profile as any).is_banned) {
       navigate("/auth", { replace: true });
     }
-  }, [user, loading, profile, navigate]);
+  }, [user, loading, profile, navigate, location]);
 
   if (loading) {
     return (

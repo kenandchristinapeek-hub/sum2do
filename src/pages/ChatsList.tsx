@@ -26,16 +26,10 @@ export default function ChatsListPage() {
   const fetchChats = async () => {
     if (!profile) return;
     try {
-      // Get meetups user is part of (as creator or participant)
-      const { data: participantMeetups } = await supabase
-        .from("meetup_participants")
-        .select("meetup_id")
-        .eq("user_id", profile.id);
-
-      const { data: createdMeetups } = await supabase
-        .from("meetups")
-        .select("id")
-        .eq("creator_id", profile.id);
+      const [{ data: participantMeetups }, { data: createdMeetups }] = await Promise.all([
+        supabase.from("meetup_participants").select("meetup_id").eq("user_id", profile.id),
+        supabase.from("meetups").select("id").eq("creator_id", profile.id),
+      ]);
 
       const meetupIds = new Set<string>();
       participantMeetups?.forEach((p) => meetupIds.add(p.meetup_id));
@@ -48,30 +42,36 @@ export default function ChatsListPage() {
       }
 
       const ids = Array.from(meetupIds);
-      const { data: meetups } = await supabase
-        .from("meetups")
-        .select("id, title")
-        .in("id", ids);
 
-      // Get latest message for each meetup
-      const chatPreviews: ChatPreview[] = [];
-      for (const meetup of meetups || []) {
-        const { data: msgs } = await supabase
+      // Fetch meetups and all their latest messages in two queries (no loop)
+      const [{ data: meetups }, { data: allMessages }] = await Promise.all([
+        supabase.from("meetups").select("id, title").in("id", ids),
+        supabase
           .from("messages")
-          .select("message_text, created_at")
-          .eq("meetup_id", meetup.id)
-          .order("created_at", { ascending: false })
-          .limit(1);
+          .select("meetup_id, message_text, created_at")
+          .in("meetup_id", ids)
+          .order("created_at", { ascending: false }),
+      ]);
 
-        chatPreviews.push({
+      // Group messages by meetup_id, keep only the latest per meetup
+      const latestByMeetup = new Map<string, { message_text: string; created_at: string }>();
+      for (const msg of allMessages || []) {
+        if (!latestByMeetup.has(msg.meetup_id)) {
+          latestByMeetup.set(msg.meetup_id, msg);
+        }
+      }
+
+      const chatPreviews: ChatPreview[] = (meetups || []).map((meetup) => {
+        const latest = latestByMeetup.get(meetup.id);
+        return {
           meetup_id: meetup.id,
           title: meetup.title,
-          lastMessage: msgs?.[0]?.message_text || "No messages yet",
-          time: msgs?.[0]?.created_at
-            ? new Date(msgs[0].created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+          lastMessage: latest?.message_text || "No messages yet",
+          time: latest?.created_at
+            ? new Date(latest.created_at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
             : "",
-        });
-      }
+        };
+      });
 
       setChats(chatPreviews);
     } catch {

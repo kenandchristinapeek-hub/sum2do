@@ -13,11 +13,21 @@ import MeetupDetails from "./pages/MeetupDetails";
 import Chat from "./pages/Chat";
 import ChatsList from "./pages/ChatsList";
 import Profile from "./pages/Profile";
-import Admin from "./pages/Admin";
 import ReportUser from "./pages/ReportUser";
 import MapPage from "./pages/MapPage";
 import Friends from "./pages/Friends";
+import EditProfile from "./pages/EditProfile";
 import NotFound from "./pages/NotFound";
+import AdminLayout from "./pages/admin/Layout";
+import AdminDashboard from "./pages/admin/Dashboard";
+import AdminUsers from "./pages/admin/Users";
+import AdminMeetups from "./pages/admin/Meetups";
+import AdminReports from "./pages/admin/Reports";
+import AdminPins from "./pages/admin/Pins";
+import AdminMessages from "./pages/admin/Messages";
+import AdminActivities from "./pages/admin/Activities";
+import AdminRoles from "./pages/admin/Roles";
+import AdminAnalytics from "./pages/admin/Analytics";
 
 const queryClient = new QueryClient();
 
@@ -60,12 +70,26 @@ const App = () => (
             <Route path="/profile/:userId" element={
               <ProtectedRoute><Profile /></ProtectedRoute>
             } />
+            <Route path="/profile/edit" element={
+              <ProtectedRoute><EditProfile /></ProtectedRoute>
+            } />
             <Route path="/report/:userId" element={
               <ProtectedRoute><ReportUser /></ProtectedRoute>
             } />
-            <Route path="/admin" element={
-              <ProtectedRoute><Admin /></ProtectedRoute>
-            } />
+
+            {/* Admin nested routes */}
+            <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>
+              <Route index element={<AdminDashboard />} />
+              <Route path="users" element={<AdminUsers />} />
+              <Route path="meetups" element={<AdminMeetups />} />
+              <Route path="reports" element={<AdminReports />} />
+              <Route path="pins" element={<AdminPins />} />
+              <Route path="messages" element={<AdminMessages />} />
+              <Route path="activities" element={<AdminActivities />} />
+              <Route path="roles" element={<AdminRoles />} />
+              <Route path="analytics" element={<AdminAnalytics />} />
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Routes>
         </AuthProvider>

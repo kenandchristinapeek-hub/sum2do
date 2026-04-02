@@ -18,6 +18,24 @@ interface Message {
   isOwn: boolean;
 }
 
+function markChatRead(meetupId: string) {
+  const lastRead = JSON.parse(localStorage.getItem("chatLastRead") || "{}");
+  lastRead[meetupId] = new Date().toISOString();
+  localStorage.setItem("chatLastRead", JSON.stringify(lastRead));
+}
+
+function requestNotificationPermission() {
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission();
+  }
+}
+
+function sendBrowserNotification(title: string, body: string) {
+  if ("Notification" in window && Notification.permission === "granted") {
+    new Notification(title, { body, icon: "/favicon.ico" });
+  }
+}
+
 export default function ChatPage() {
   const { meetupId } = useParams();
   const navigate = useNavigate();
@@ -28,16 +46,29 @@ export default function ChatPage() {
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const initialLoadDone = useRef(false);
+  const isVisible = useRef(true);
+
+  // Track page visibility for notifications
+  useEffect(() => {
+    const onVisible = () => { isVisible.current = !document.hidden; };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  useEffect(() => {
+    requestNotificationPermission();
+  }, []);
 
   useEffect(() => {
     if (!meetupId) return;
 
-    // Fetch meetup title
+    // Mark as read when entering chat
+    markChatRead(meetupId);
+
     supabase.from("meetups").select("title").eq("id", meetupId).single().then(({ data }) => {
       if (data) setMeetupTitle(data.title);
-    });
+    }).catch(() => {});
 
-    // Fetch existing messages
     const fetchMessages = async () => {
       const { data, error } = await supabase
         .from("messages")
@@ -45,10 +76,7 @@ export default function ChatPage() {
         .eq("meetup_id", meetupId)
         .order("created_at", { ascending: true });
 
-      if (error) {
-        toast.error("Failed to load messages");
-        return;
-      }
+      if (error) { toast.error("Failed to load messages"); return; }
 
       setMessages(
         (data || []).map((m: any) => ({
@@ -65,7 +93,6 @@ export default function ChatPage() {
 
     fetchMessages();
 
-    // Subscribe to realtime messages
     const channel = supabase
       .channel(`meetup-chat-${meetupId}`)
       .on(
@@ -73,7 +100,6 @@ export default function ChatPage() {
         { event: "INSERT", schema: "public", table: "messages", filter: `meetup_id=eq.${meetupId}` },
         async (payload) => {
           const newMsg = payload.new as any;
-          // Fetch sender profile
           const { data: senderData } = await supabase
             .from("profiles")
             .select("username, verified_status")
@@ -90,21 +116,34 @@ export default function ChatPage() {
           };
 
           setMessages((prev) => {
-            // Avoid duplicates
             if (prev.find((m) => m.id === mapped.id)) return prev;
             return [...prev, mapped];
           });
+
+          // Mark as read since we're looking at the chat
+          markChatRead(meetupId);
+
+          // Send browser notification if page is hidden and message is from someone else
+          if (!mapped.isOwn && document.hidden) {
+            sendBrowserNotification(
+              meetupTitle || "New message",
+              `@${mapped.sender}: ${mapped.text.slice(0, 60)}${mapped.text.length > 60 ? "…" : ""}`
+            );
+          }
         }
       )
       .subscribe();
 
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    return () => { supabase.removeChannel(channel); };
   }, [meetupId, profile?.id]);
 
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: initialLoadDone.current ? "smooth" : "auto" });
+    scrollRef.current?.scrollTo({
+      top: scrollRef.current.scrollHeight,
+      behavior: initialLoadDone.current ? "smooth" : "auto",
+    });
+    // Keep marking read as new messages arrive while chat is open
+    if (meetupId) markChatRead(meetupId);
   }, [messages]);
 
   const handleSend = async () => {

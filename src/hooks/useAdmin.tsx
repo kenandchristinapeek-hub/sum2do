@@ -4,21 +4,28 @@ import { useAuth } from "./useAuth";
 
 export function useAdmin() {
   const { user } = useAuth();
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) {
-      setIsAdmin(false);
+      setRole(null);
       setLoading(false);
       return;
     }
-
     supabase.rpc("get_my_role").then(({ data }) => {
-      setIsAdmin(data === "admin");
+      setRole(data);
+      setLoading(false);
+    }).catch(() => {
+      setRole(null);
       setLoading(false);
     });
   }, [user]);
 
-  return { isAdmin, loading };
+  return {
+    role,
+    isAdmin: role === "admin",
+    isModerator: role === "moderator" || role === "admin",
+    loading,
+  };
 }

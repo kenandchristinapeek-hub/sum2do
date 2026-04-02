@@ -69,7 +69,7 @@ export default function MeetupCard({ meetup, onJoin, onOpen }: MeetupCardProps) 
       </div>
 
       <div className="flex items-center justify-between pt-1">
-        <div className="flex items-center gap-1.5 text-xs text-surface-foreground">
+        <div className="flex items-center gap-1.5 text-xs text-foreground">
           <span className="font-semibold">@{meetup.creator.username}</span>
           {meetup.creator.verified && (
             <CheckCircle2 size={13} className="text-primary" />

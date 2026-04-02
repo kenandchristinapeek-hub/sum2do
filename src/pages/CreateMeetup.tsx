@@ -24,6 +24,7 @@ export default function CreateMeetup() {
   const [location, setLocation] = useState("");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
+  const [endTime, setEndTime] = useState("");
   const [maxParticipants, setMaxParticipants] = useState("5");
   const [description, setDescription] = useState("");
   const [saving, setSaving] = useState(false);
@@ -31,7 +32,7 @@ export default function CreateMeetup() {
   useEffect(() => {
     supabase.from("activities").select("*").then(({ data }) => {
       if (data) setActivities(data);
-    });
+    }).catch(() => {});
   }, []);
 
   const handleCreate = async () => {
@@ -42,6 +43,7 @@ export default function CreateMeetup() {
     setSaving(true);
     try {
       const startTime = new Date(`${date}T${time}`).toISOString();
+      const endTimeISO = endTime ? new Date(`${date}T${endTime}`).toISOString() : null;
 
       // Try to get user's location for the meetup coordinates
       let lat = 0, lng = 0;
@@ -61,6 +63,7 @@ export default function CreateMeetup() {
           latitude: lat,
           longitude: lng,
           start_time: startTime,
+          end_time: endTimeISO,
           max_participants: parseInt(maxParticipants),
         })
         .select()
@@ -136,9 +139,14 @@ export default function CreateMeetup() {
             </div>
           </div>
           <div className="space-y-2">
-            <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Time</label>
+            <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Start Time</label>
             <Input type="time" value={time} onChange={(e) => setTime(e.target.value)} className="h-12 bg-secondary border-border text-foreground" />
           </div>
+        </div>
+
+        <div className="space-y-2">
+          <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">End Time <span className="text-muted-foreground/50 normal-case font-normal">(optional)</span></label>
+          <Input type="time" value={endTime} onChange={(e) => setEndTime(e.target.value)} className="h-12 bg-secondary border-border text-foreground" />
         </div>
 
         <div className="space-y-2">
