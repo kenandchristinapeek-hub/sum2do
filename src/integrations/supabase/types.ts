@@ -35,6 +35,42 @@ export type Database = {
         }
         Relationships: []
       }
+      activity_heat: {
+        Row: {
+          created_at: string
+          creator_id: string | null
+          expires_at: string
+          heat_type: string
+          id: string
+          intensity: number
+          latitude: number
+          longitude: number
+          source_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          creator_id?: string | null
+          expires_at?: string
+          heat_type?: string
+          id?: string
+          intensity?: number
+          latitude: number
+          longitude: number
+          source_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          creator_id?: string | null
+          expires_at?: string
+          heat_type?: string
+          id?: string
+          intensity?: number
+          latitude?: number
+          longitude?: number
+          source_id?: string | null
+        }
+        Relationships: []
+      }
       friendships: {
         Row: {
           addressee_id: string
@@ -677,6 +713,7 @@ export type Database = {
             }
             Returns: string
           }
+      cleanup_expired_heat: { Args: never; Returns: undefined }
       disablelongtransactions: { Args: never; Returns: string }
       dropgeometrycolumn:
         | {
