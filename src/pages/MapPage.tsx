@@ -206,6 +206,15 @@ export default function MapPage() {
           <h1 className="text-2xl font-black tracking-tighter text-foreground">MAP</h1>
           <div className="flex gap-2">
             <Button
+              variant={heatmapOn ? "default" : "outline"}
+              size="sm"
+              onClick={() => setHeatmapOn(!heatmapOn)}
+              className="gap-1.5"
+            >
+              <Flame size={14} />
+              {heatmapOn ? "Pins" : "Heat"}
+            </Button>
+            <Button
               variant={dropping ? "default" : "outline"}
               size="sm"
               onClick={() => setDropping(!dropping)}
