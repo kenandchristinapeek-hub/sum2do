@@ -135,13 +135,22 @@ export default function MapPage() {
 
   const fetchPins = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("map_pins")
-        .select("*")
-        .eq("is_active", true)
-        .eq("is_approved", true);
-      if (error) throw error;
-      setPins((data as MapPinData[]) || []);
+      // Fetch pins and meetups in parallel for heat data
+      const [pinsRes, meetupsRes] = await Promise.all([
+        supabase.from("map_pins").select("*").eq("is_active", true).eq("is_approved", true),
+        supabase.from("meetups").select("latitude, longitude, meetup_participants(id)").eq("is_active", true),
+      ]);
+      if (pinsRes.error) throw pinsRes.error;
+      const pinsData = (pinsRes.data as MapPinData[]) || [];
+      setPins(pinsData);
+
+      // Build heat points: pins + meetups (weighted by participant count)
+      const pts: [number, number, number][] = pinsData.map(p => [p.latitude, p.longitude, 0.6]);
+      (meetupsRes.data || []).forEach((m: any) => {
+        const weight = Math.min(1, 0.3 + ((m.meetup_participants?.length || 0) * 0.15));
+        pts.push([m.latitude, m.longitude, weight]);
+      });
+      setHeatPoints(pts);
     } catch {
       toast.error("Failed to load map pins");
     } finally {
