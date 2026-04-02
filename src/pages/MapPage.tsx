@@ -133,24 +133,26 @@ export default function MapPage() {
     }
   }, [profile]);
 
+  // Fetch heat points from activity_heat table
+  const fetchHeatData = useCallback(async () => {
+    const { data } = await supabase
+      .from("activity_heat")
+      .select("latitude, longitude, intensity")
+      .gte("expires_at", new Date().toISOString());
+    if (data) {
+      setHeatPoints(data.map((h: any) => [h.latitude, h.longitude, h.intensity]));
+    }
+  }, []);
+
   const fetchPins = useCallback(async () => {
     try {
-      // Fetch pins and meetups in parallel for heat data
-      const [pinsRes, meetupsRes] = await Promise.all([
-        supabase.from("map_pins").select("*").eq("is_active", true).eq("is_approved", true),
-        supabase.from("meetups").select("latitude, longitude, meetup_participants(id)").eq("is_active", true),
-      ]);
-      if (pinsRes.error) throw pinsRes.error;
-      const pinsData = (pinsRes.data as MapPinData[]) || [];
-      setPins(pinsData);
-
-      // Build heat points: pins + meetups (weighted by participant count)
-      const pts: [number, number, number][] = pinsData.map(p => [p.latitude, p.longitude, 0.6]);
-      (meetupsRes.data || []).forEach((m: any) => {
-        const weight = Math.min(1, 0.3 + ((m.meetup_participants?.length || 0) * 0.15));
-        pts.push([m.latitude, m.longitude, weight]);
-      });
-      setHeatPoints(pts);
+      const { data, error } = await supabase
+        .from("map_pins")
+        .select("*")
+        .eq("is_active", true)
+        .eq("is_approved", true);
+      if (error) throw error;
+      setPins((data as MapPinData[]) || []);
     } catch {
       toast.error("Failed to load map pins");
     } finally {
@@ -158,7 +160,46 @@ export default function MapPage() {
     }
   }, []);
 
-  useEffect(() => { fetchPins(); }, [fetchPins]);
+  useEffect(() => {
+    fetchPins();
+    fetchHeatData();
+  }, [fetchPins, fetchHeatData]);
+
+  // Real-time subscription: new heat points appear live
+  useEffect(() => {
+    const channel = supabase
+      .channel("activity-heat-realtime")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "activity_heat" },
+        (payload) => {
+          const h = payload.new as any;
+          setHeatPoints((prev) => [...prev, [h.latitude, h.longitude, h.intensity]]);
+        }
+      )
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, []);
+
+  // Manual check-in: user drops a heat point at their location
+  const handleCheckIn = async () => {
+    if (!profile) return;
+    const lat = profile.location_lat || userLat;
+    const lng = profile.location_lng || userLng;
+    try {
+      const { error } = await supabase.from("activity_heat").insert({
+        latitude: lat,
+        longitude: lng,
+        intensity: 0.7,
+        heat_type: "checkin",
+        creator_id: profile.id,
+      });
+      if (error) throw error;
+      toast.success("🔥 Checked in! Your heat is live.");
+    } catch (err: any) {
+      toast.error(err.message || "Check-in failed");
+    }
+  };
 
   const filtered = filter === "all" ? pins : pins.filter(p => p.category === filter);
 
