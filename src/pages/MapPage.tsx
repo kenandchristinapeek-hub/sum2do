@@ -84,6 +84,28 @@ function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
   return null;
 }
 
+function HeatmapLayer({ points }: { points: [number, number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!points.length) return;
+    const heat = L.heatLayer(points, {
+      radius: 30,
+      blur: 25,
+      maxZoom: 15,
+      minOpacity: 0.4,
+      gradient: {
+        0.2: "#1a1a2e",
+        0.4: "#e94560",
+        0.6: "#ff6b35",
+        0.8: "#ffd166",
+        1.0: "#D4FF00",
+      },
+    }).addTo(map);
+    return () => { map.removeLayer(heat); };
+  }, [map, points]);
+  return null;
+}
+
 export default function MapPage() {
   const { profile } = useAuth();
   const [pins, setPins] = useState<MapPinData[]>([]);
