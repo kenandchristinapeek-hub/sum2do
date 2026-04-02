@@ -118,6 +118,9 @@ export default function MapPage() {
   const [userLat, setUserLat] = useState(40.7128);
   const [userLng, setUserLng] = useState(-74.006);
 
+  const [heatmapOn, setHeatmapOn] = useState(false);
+  const [heatPoints, setHeatPoints] = useState<[number, number, number][]>([]);
+
   useEffect(() => {
     if (profile?.location_lat && profile?.location_lng) {
       setUserLat(profile.location_lat);
