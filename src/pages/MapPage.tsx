@@ -277,8 +277,9 @@ export default function MapPage() {
             />
             <RecenterMap lat={userLat} lng={userLng} />
             {dropping && <DropPinMode onPin={handleDropPin} />}
+            {heatmapOn && <HeatmapLayer points={heatPoints} />}
 
-            {filtered.map((pin) => (
+            {!heatmapOn && filtered.map((pin) => (
               <Marker
                 key={pin.id}
                 position={[pin.latitude, pin.longitude]}
