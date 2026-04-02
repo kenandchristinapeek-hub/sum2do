@@ -256,6 +256,15 @@ export default function MapPage() {
               {heatmapOn ? "Pins" : "Heat"}
             </Button>
             <Button
+              variant="outline"
+              size="sm"
+              onClick={handleCheckIn}
+              className="gap-1.5"
+            >
+              <Zap size={14} />
+              Check In
+            </Button>
+            <Button
               variant={dropping ? "default" : "outline"}
               size="sm"
               onClick={() => setDropping(!dropping)}
