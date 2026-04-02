@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { MapContainer, TileLayer, Marker, Popup, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import "leaflet.heat";
 import "./map-styles.css";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,7 +15,7 @@ import BottomNav from "@/components/BottomNav";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
-import { Plus, Filter, MapPin, Calendar, ExternalLink, Loader2 } from "lucide-react";
+import { Plus, Filter, MapPin, Calendar, ExternalLink, Loader2, Flame } from "lucide-react";
 import { format } from "date-fns";
 
 // Fix default marker icons
@@ -83,6 +84,28 @@ function RecenterMap({ lat, lng }: { lat: number; lng: number }) {
   return null;
 }
 
+function HeatmapLayer({ points }: { points: [number, number, number][] }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!points.length) return;
+    const heat = L.heatLayer(points, {
+      radius: 30,
+      blur: 25,
+      maxZoom: 15,
+      minOpacity: 0.4,
+      gradient: {
+        0.2: "#1a1a2e",
+        0.4: "#e94560",
+        0.6: "#ff6b35",
+        0.8: "#ffd166",
+        1.0: "#D4FF00",
+      },
+    }).addTo(map);
+    return () => { map.removeLayer(heat); };
+  }, [map, points]);
+  return null;
+}
+
 export default function MapPage() {
   const { profile } = useAuth();
   const [pins, setPins] = useState<MapPinData[]>([]);
@@ -94,6 +117,9 @@ export default function MapPage() {
   const [saving, setSaving] = useState(false);
   const [userLat, setUserLat] = useState(40.7128);
   const [userLng, setUserLng] = useState(-74.006);
+
+  const [heatmapOn, setHeatmapOn] = useState(false);
+  const [heatPoints, setHeatPoints] = useState<[number, number, number][]>([]);
 
   useEffect(() => {
     if (profile?.location_lat && profile?.location_lng) {
@@ -109,13 +135,22 @@ export default function MapPage() {
 
   const fetchPins = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("map_pins")
-        .select("*")
-        .eq("is_active", true)
-        .eq("is_approved", true);
-      if (error) throw error;
-      setPins((data as MapPinData[]) || []);
+      // Fetch pins and meetups in parallel for heat data
+      const [pinsRes, meetupsRes] = await Promise.all([
+        supabase.from("map_pins").select("*").eq("is_active", true).eq("is_approved", true),
+        supabase.from("meetups").select("latitude, longitude, meetup_participants(id)").eq("is_active", true),
+      ]);
+      if (pinsRes.error) throw pinsRes.error;
+      const pinsData = (pinsRes.data as MapPinData[]) || [];
+      setPins(pinsData);
+
+      // Build heat points: pins + meetups (weighted by participant count)
+      const pts: [number, number, number][] = pinsData.map(p => [p.latitude, p.longitude, 0.6]);
+      (meetupsRes.data || []).forEach((m: any) => {
+        const weight = Math.min(1, 0.3 + ((m.meetup_participants?.length || 0) * 0.15));
+        pts.push([m.latitude, m.longitude, weight]);
+      });
+      setHeatPoints(pts);
     } catch {
       toast.error("Failed to load map pins");
     } finally {
@@ -170,6 +205,15 @@ export default function MapPage() {
         <div className="flex items-center justify-between mb-2">
           <h1 className="text-2xl font-black tracking-tighter text-foreground">MAP</h1>
           <div className="flex gap-2">
+            <Button
+              variant={heatmapOn ? "default" : "outline"}
+              size="sm"
+              onClick={() => setHeatmapOn(!heatmapOn)}
+              className="gap-1.5"
+            >
+              <Flame size={14} />
+              {heatmapOn ? "Pins" : "Heat"}
+            </Button>
             <Button
               variant={dropping ? "default" : "outline"}
               size="sm"
@@ -233,8 +277,9 @@ export default function MapPage() {
             />
             <RecenterMap lat={userLat} lng={userLng} />
             {dropping && <DropPinMode onPin={handleDropPin} />}
+            {heatmapOn && <HeatmapLayer points={heatPoints} />}
 
-            {filtered.map((pin) => (
+            {!heatmapOn && filtered.map((pin) => (
               <Marker
                 key={pin.id}
                 position={[pin.latitude, pin.longitude]}
